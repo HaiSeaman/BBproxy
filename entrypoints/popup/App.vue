@@ -82,10 +82,27 @@
           <span class="card-desc">白名单分流 (智能切流)</span>
         </div>
       </button>
+
+      <button
+        class="mode-card"
+        :class="{ active: config.currentMode === 'off' }"
+        @click="switchMode('off')"
+      >
+        <div class="icon-wrapper off-icon">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+            <line x1="12" y1="2" x2="12" y2="12"/>
+          </svg>
+        </div>
+        <div class="card-info">
+          <span class="card-title">Off</span>
+          <span class="card-desc">关闭 (停用插件，恢复本机设置)</span>
+        </div>
+      </button>
     </section>
 
-    <!-- 代理服务器设置 Server Config Card -->
-    <section class="config-section">
+    <!-- 代理服务器设置 Server Config Card（关闭模式下隐藏） -->
+    <section v-if="config.currentMode !== 'off'" class="config-section">
       <div class="section-header">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
           <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
@@ -201,6 +218,8 @@ const version = chrome.runtime.getManifest().version;
 const config = reactive<ProxyStorageConfig>(toPlainConfig(props.initialConfig));
 
 const rawBypassRules = ref(config.bypassRules.join('\n'));
+/** 上次通过校验的服务器地址：关闭模式下用它兜底，防止非法输入覆盖已保存配置 */
+let lastValidHost = config.server.host;
 const saving = ref(false);
 const savedToast = ref(false);
 /** 空串表示无错误；非空即错误文案 */
@@ -227,6 +246,8 @@ function modeLabel(mode: ProxyMode): string {
       return '全局代理';
     case 'auto':
       return '白名单分流';
+    case 'off':
+      return '已关闭';
   }
 }
 
@@ -249,9 +270,17 @@ async function saveConfig() {
   config.bypassRules = parseRulesText(rawBypassRules.value);
   config.server.port = sanitizePort(config.server.port);
 
+  // 关闭模式不依赖代理地址：地址填错时也能随时关掉插件，
+  // 但要回退到上次合法地址再保存，避免把非法输入覆盖进存储（会丢失之前保存的地址）
   if (!isUsableProxyHost(config.server.host)) {
-    showError('服务器地址不合法，未保存');
-    return;
+    if (config.currentMode === 'off') {
+      config.server.host = lastValidHost;
+    } else {
+      showError('服务器地址不合法，未保存');
+      return;
+    }
+  } else {
+    lastValidHost = config.server.host.trim();
   }
 
   saving.value = true;
@@ -447,6 +476,14 @@ async function dismissProxyError() {
   box-shadow: 0 0 6px rgba(2, 132, 199, 0.4);
 }
 
+.status-badge.off {
+  border-color: rgba(148, 163, 184, 0.4);
+  color: #64748B;
+}
+.status-badge.off .dot {
+  background: #94A3B8;
+}
+
 /* 模式选择 Card Selector */
 .mode-selector {
   display: flex;
@@ -509,6 +546,11 @@ async function dismissProxyError() {
 .mode-card.active .auto-icon {
   background: #E0F2FE;
   color: #0284C7;
+}
+
+.mode-card.active .off-icon {
+  background: #F1F5F9;
+  color: #475569;
 }
 
 .card-info {

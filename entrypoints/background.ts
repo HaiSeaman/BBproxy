@@ -24,9 +24,10 @@ export default defineBackground(() => {
    */
   function applyProxySettings(config: ProxyStorageConfig): Promise<void> {
     const { currentMode, server, bypassRules, fallbackDirect } = config;
-    let proxyConfig: chrome.proxy.ProxyConfig;
+    // null 表示 off：不设置代理，而是清空扩展的代理配置，交还给 Chrome/系统默认
+    let proxyConfig: chrome.proxy.ProxyConfig | null;
 
-    // currentMode 经 sanitize 后只有 3 个合法值；else 同时覆盖 direct 与意外值兜底
+    // currentMode 经 sanitize 后只有 4 个合法值；else 同时覆盖 direct 与意外值兜底
     if (currentMode === 'global') {
       proxyConfig = {
         mode: 'fixed_servers',
@@ -53,12 +54,14 @@ export default defineBackground(() => {
           data: generatePacScript(server, bypassRules, fallbackDirect),
         },
       };
+    } else if (currentMode === 'off') {
+      proxyConfig = null;
     } else {
       proxyConfig = { mode: 'direct' };
     }
 
     return new Promise<void>((resolve) => {
-      // 兜底超时：极端情况下（SW 被终止等）set 回调可能永不触发，
+      // 兜底超时：极端情况下（SW 被终止等）回调可能永不触发，
       // 超时后释放队列，避免后续所有配置应用被永久阻塞。
       // 回调之后触发时 resolve 是幂等的，无副作用。
       const timeout = setTimeout(() => {
@@ -68,30 +71,38 @@ export default defineBackground(() => {
         resolve();
       }, APPLY_TIMEOUT_MS);
 
-      chrome.proxy.settings.set(
-        { value: proxyConfig, scope: 'regular' },
-        () => {
-          clearTimeout(timeout);
-          if (chrome.runtime.lastError) {
-            const message = chrome.runtime.lastError.message || '未知错误';
-            console.error('[BBproxy] 代理切换失败:', message);
-            // 失败必须暴露给用户：storage 写入是成功的，若不报错，popup 会显示"已保存"
-            // 而代理其实没生效，用户会以为已经在走代理了
-            writeProxyError(`代理切换失败：${message}`);
-          } else {
-            console.log(`[BBproxy] 代理已成功切换为模式: ${currentMode}`);
-            // 错误已被清除，限流窗口随之复位：否则"成功应用后紧接着出现的新错误"
-            // 会落进上一个错误的限流窗口内被丢掉，用户看不到任何提示
-            lastErrorWrite = 0;
-            // 配置应用成功后清除历史代理错误（错误是瞬态状态，针对旧配置，
-            // 不清除会导致 popup 一直展示早已失效的错误提示）
-            chrome.storage.local.remove(PROXY_ERROR_KEY).catch((err) =>
-              console.error('[BBproxy] 清除代理错误信息失败:', err)
-            );
-          }
-          resolve();
+      const onApplied = () => {
+        clearTimeout(timeout);
+        if (chrome.runtime.lastError) {
+          const message = chrome.runtime.lastError.message || '未知错误';
+          console.error('[BBproxy] 代理切换失败:', message);
+          // 失败必须暴露给用户：storage 写入是成功的，若不报错，popup 会显示"已保存"
+          // 而代理其实没生效，用户会以为已经在走代理了
+          writeProxyError(`代理切换失败：${message}`);
+        } else {
+          console.log(
+            currentMode === 'off'
+              ? '[BBproxy] 已关闭插件，Chrome 代理已恢复本机默认设置'
+              : `[BBproxy] 代理已成功切换为模式: ${currentMode}`
+          );
+          // 错误已被清除，限流窗口随之复位：否则"成功应用后紧接着出现的新错误"
+          // 会落进上一个错误的限流窗口内被丢掉，用户看不到任何提示
+          lastErrorWrite = 0;
+          // 配置应用成功后清除历史代理错误（错误是瞬态状态，针对旧配置，
+          // 不清除会导致 popup 一直展示早已失效的错误提示）
+          chrome.storage.local.remove(PROXY_ERROR_KEY).catch((err) =>
+            console.error('[BBproxy] 清除代理错误信息失败:', err)
+          );
         }
-      );
+        resolve();
+      };
+
+      if (proxyConfig) {
+        chrome.proxy.settings.set({ value: proxyConfig, scope: 'regular' }, onApplied);
+      } else {
+        // off：清空扩展级代理设置，Chrome 回落到本机/系统默认配置（与强制 direct 不同）
+        chrome.proxy.settings.clear({ scope: 'regular' }, onApplied);
+      }
     });
   }
 

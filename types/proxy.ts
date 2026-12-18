@@ -1,4 +1,5 @@
-export type ProxyMode = 'direct' | 'global' | 'auto';
+// off：关闭插件，清空扩展设置的代理，让 Chrome 回到本机默认（系统）代理配置
+export type ProxyMode = 'direct' | 'global' | 'auto' | 'off';
 
 export type ProxyScheme = 'http' | 'https' | 'socks5';
 

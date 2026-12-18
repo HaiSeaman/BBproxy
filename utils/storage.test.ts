@@ -28,6 +28,18 @@ describe('sanitizeProxyConfig', () => {
   it('合法 mode 保留', () => {
     expect(sanitizeProxyConfig({ currentMode: 'global' }).currentMode).toBe('global');
     expect(sanitizeProxyConfig({ currentMode: 'auto' }).currentMode).toBe('auto');
+    expect(sanitizeProxyConfig({ currentMode: 'off' }).currentMode).toBe('off');
+  });
+
+  it('off 模式保留服务器与白名单配置（切回时无需重填）', () => {
+    const cfg = sanitizeProxyConfig({
+      currentMode: 'off',
+      server: { host: 'proxy.local', port: 1080, scheme: 'http' },
+      bypassRules: ['localhost', '192.168.*'],
+    });
+    expect(cfg.currentMode).toBe('off');
+    expect(cfg.server).toEqual({ host: 'proxy.local', port: 1080, scheme: 'http' });
+    expect(cfg.bypassRules).toEqual(['localhost', '192.168.*']);
   });
 
   it('非法 scheme 回退 socks5', () => {

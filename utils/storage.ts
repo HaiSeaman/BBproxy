@@ -8,7 +8,7 @@ export const STORAGE_KEY = 'proxyConfig';
 /** 代理错误信息存储键：background 写入，popup 读取展示 */
 export const PROXY_ERROR_KEY = 'proxyError';
 
-const VALID_MODES: ProxyMode[] = ['direct', 'global', 'auto'];
+const VALID_MODES: ProxyMode[] = ['direct', 'global', 'auto', 'off'];
 const VALID_SCHEMES: ProxyScheme[] = ['http', 'https', 'socks5'];
 
 /**

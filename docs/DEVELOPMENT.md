@@ -11,6 +11,10 @@ BBproxy 是一个 Chrome Manifest V3 扩展，只干两件事：
 1. 把 Chrome 的流量**指向本地的代理客户端**（如 `127.0.0.1:10808`）；
 2. 让**白名单里的目标直连**（主要用途是局域网 IP，避免局域网流量绕一圈代理）。
 
+另有 `off`（关闭）模式：调用 `chrome.proxy.settings.clear({ scope: 'regular' })` 清空扩展设置的代理，
+让 Chrome 回到本机/系统默认代理配置。与 Direct 的区别：Direct 是扩展强制设为“直接连接”（会覆盖系统代理），
+Off 是彻底把代理控制权还给浏览器/系统，等同于没装这个扩展时的状态；已保存的配置原样保留。
+
 > 重要边界：**本扩展不做流量分流规划**。哪个域名走哪条线路，由上游代理客户端决定。
 > 扩展里的白名单只是"这些目标别走代理"，不是一套路由引擎。
 
@@ -28,9 +32,10 @@ background.ts: sanitizeProxyConfig → enqueueApply（串行队列，只保留�
                                             ▼
                        applyProxySettings → chrome.proxy.settings.set
                                             │
-                    ┌───────────────────────┴───────────────────────┐
-                    ▼                                               ▼
-          Global: fixed_servers + bypassList              Auto: pac_script（内联 PAC）
+                    ┌───────────────────────┼───────────────────────┐
+                    ▼                       ▼                       ▼
+          Global: fixed_servers    Auto: pac_script（内联 PAC）  Off: settings.clear
+          + bypassList                                     （恢复本机/系统默认）
                     └───────────────────────┬───────────────────────┘
                                             ▼
                         Chrome 对每个网络请求执行一次判定
@@ -275,3 +280,39 @@ console.log(f('http://192.168.1.1', '192.168.1.1'));  // 期望 DIRECT
   修正"绝不引发网页断网"的不实承诺（故障转移默认关闭）。
 - 新增本文件与 `CHANGELOG.md`。
 - 删除无人引用的空目录 `assets/`。
+
+---
+
+## 9. 变更记录：1.4.0
+
+### 新增功能：关闭（Off）模式
+
+模式在原有 `direct` / `global` / `auto` 基础上新增 `'off'`（关闭）：
+
+| 层 | 改动 |
+|---|---|
+| `types/proxy.ts` | `ProxyMode` 增加 `'off'`；默认模式仍为 `direct`，老用户升级不受影响 |
+| `utils/storage.ts` | `VALID_MODES` 加入 `'off'`，脏数据仍回退 `direct`；关闭时服务器与白名单配置原样保留 |
+| `entrypoints/background.ts` | `currentMode === 'off'` 时不调用 `settings.set`，改为 `chrome.proxy.settings.clear({ scope: 'regular' })`；复用原有的超时兜底、`lastError` 上报、成功清错误与串行队列 |
+| `entrypoints/popup/App.vue` | 新增第四张“Off 关闭”卡片与“已关闭”状态徽章；关闭时隐藏服务器设置与白名单区域；关闭时不阻断保存 |
+| `utils/storage.test.ts` | 新增 `off` 模式清洗与“关闭时保留配置”用例（用例 67 → 68） |
+
+### 关键设计决策
+
+- **为什么关闭用 `settings.clear` 而不是 `mode: 'direct'`**：`direct` 是扩展主动把 Chrome
+  设为“直接连接”，会覆盖 Windows 系统代理；`clear` 是撤销扩展这一层的代理控制，让 Chrome
+  回落到默认（系统/本机）配置，效果等同没装这个扩展。这是“关闭插件所有功能、恢复本机配置”的
+  唯一正确做法。
+- **关闭时不丢配置**：只改 `currentMode`，服务器地址/端口/协议/白名单/故障转移开关照常保存，
+  切回任意代理模式即可继续使用。
+- **关闭时跳过地址校验，但用 `lastValidHost` 兜底**：避免地址填错时用户关不掉插件；
+  同时如果直接把非法地址写进存储，会覆盖之前保存的合法地址（数据丢失），
+  因此回退到上次通过校验的地址再保存。`lastValidHost` 在面板打开时以已清洗的初始配置初始化，
+  每次校验通过后更新。
+- **关闭时隐藏配置区而非禁用变灰**：界面更干净，一眼看出插件未在干活。
+
+### 验证
+
+- `compile` + `lint` + `test`（68 个用例）+ `build` 四项全部通过。
+- 构建产物中确认包含 `chrome.proxy.settings.clear` 调用。
+- 按项目规矩未做浏览器图形界面点击测试，逻辑正确性由类型检查、单元测试与推演保证。

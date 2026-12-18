@@ -1,21 +1,23 @@
 # BBproxy (次世代代理切换扩展)
 
-![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)
+![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)
 ![Manifest](https://img.shields.io/badge/Manifest-V3-green.svg)
 ![Vue](https://img.shields.io/badge/Vue-3.5-brightgreen.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 
-BBproxy 是一款基于 **WXT 框架 + Vue 3 + TypeScript** 开发的现代极简 Chrome 代理切换扩展。它拥有极快的响应速度、通透好看的**冰蓝浅色毛玻璃 UI 界面**，支持 Direct 直连、Global 全局代理和 Auto 白名单自动分流三种代理模式。
+BBproxy 是一款基于 **WXT 框架 + Vue 3 + TypeScript** 开发的现代极简 Chrome 代理切换扩展。它拥有极快的响应速度、通透好看的**冰蓝浅色毛玻璃 UI 界面**，支持 Direct 直连、Global 全局代理、Auto 白名单自动分流和 Off 关闭四种模式。
 
 ---
 
 ## ✨ 核心特性
 
-- **三种灵活模式切换**
-  - **Direct (直连)**: 禁用所有代理，直接连接网络。
+- **四种灵活模式切换**
+  - **Direct (直连)**: 强制 Chrome 直接连接网络（会覆盖 Windows 系统代理）。
   - **Global (全局代理)**: 所有网络请求统一通过指定的代理服务器转发。
   - **Auto (自动分流/白名单模式)**: 基于 Chrome PAC 脚本，白名单内的局域网段/IP/域名强行直连，其余流量自动走代理。
+  - **Off (关闭)**: 停用插件，清空扩展设置的代理，让 Chrome 恢复本机默认（Windows 系统代理）配置。
+    扩展不会被卸载，已填的服务器地址和白名单会保留，切回其他模式即可继续使用。
 - **白名单语义在两种模式下保持一致**
   - 域名规则始终匹配「域名自身 + 其所有子域」：写 `example.com` 会同时覆盖 `www.example.com`，
     但**不会**误伤 `notexample.com` 这类同尾域名；带尾点的 FQDN 写法（`example.com.`）同样能命中。
